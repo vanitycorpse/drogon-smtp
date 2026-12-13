@@ -1124,20 +1124,36 @@ Mailer::~Mailer()
     shutdown();
 }
 
+std::shared_ptr<Mailer::State> Mailer::currentState() const
+{
+    std::lock_guard lock(stateMutex_);
+    return state_;
+}
+
 void Mailer::initAndStart(const Json::Value &config)
 {
     auto state = std::make_shared<State>(parseSettings(config));
-    std::shared_ptr<State> empty;
-    if (!state_.compare_exchange_strong(empty, state))
     {
-        state->stop();
-        throw std::logic_error("Mailer already running");
+        std::lock_guard lock(stateMutex_);
+        if (!state_)
+        {
+            state_ = std::move(state);
+            return;
+        }
     }
+
+    state->stop();
+    throw std::logic_error("Mailer already running");
 }
 
 void Mailer::shutdown()
 {
-    if (auto state = state_.exchange(nullptr))
+    std::shared_ptr<State> state;
+    {
+        std::lock_guard lock(stateMutex_);
+        state = std::move(state_);
+    }
+    if (state)
     {
         state->stop();
     }
@@ -1145,10 +1161,10 @@ void Mailer::shutdown()
 
 void Mailer::send(Message message, Completion callback) const
 {
-    State::enqueue(state_.load(), std::move(message), std::move(callback));
+    State::enqueue(currentState(), std::move(message), std::move(callback));
 }
 
 drogon::Task<Result> Mailer::send(Message message) const
 {
-    return State::sendTask(state_.load(), std::move(message));
+    return State::sendTask(currentState(), std::move(message));
 }

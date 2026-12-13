@@ -7,9 +7,9 @@
 
 #include <drogon/plugins/Plugin.h>
 #include <drogon/utils/coroutine.h>
-#include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace mailer
@@ -85,6 +85,9 @@ class Mailer final : public drogon::Plugin<Mailer>
 
   private:
     struct State;
-    std::atomic<std::shared_ptr<State>> state_{};
+    std::shared_ptr<State> currentState() const;
+
+    mutable std::mutex stateMutex_;
+    std::shared_ptr<State> state_;
 };
 }  // namespace mailer
